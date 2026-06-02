@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>¿Qué cenamos hoy? 🍕🍔</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-pink-100 to-purple-200 min-h-screen flex flex-col items-center justify-center p-4">
+
+    <div class="bg-white rounded-3xl shadow-xl p-6 w-full max-w-md text-center border border-purple-100">
+        
+        <div id="screen-start" class="space-y-6">
+            <h1 class="text-3xl font-extrabold text-purple-600 animate-bounce">¡Elige nuestra comida! 🎲</h1>
+            <p class="text-gray-600 text-lg">Vas a tener que responder unas preguntas rápidas bajo presión antes de poder girar la ruleta del destino.</p>
+            <button onclick="startQuiz()" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-4 px-6 rounded-2xl shadow-lg transition-all transform hover:scale-105 active:scale-95 text-lg cursor-pointer">
+                ¡Empezar Reto! 🚀
+            </button>
+        </div>
+
+        <div id="screen-quiz" class="hidden space-y-6">
+            <div class="flex justify-between items-center bg-purple-50 p-3 rounded-xl">
+                <span class="text-sm font-semibold text-purple-700" id="question-counter">Pregunta 1 de 3</span>
+                <span class="text-lg font-bold text-red-500 bg-red-50 px-3 py-1 rounded-full border border-red-200" id="timer">⏱️ 10s</span>
+            </div>
+            
+            <h2 class="text-xl font-bold text-gray-800 min-h-[60px] flex items-center justify-center" id="question-text">
+                Cargando pregunta...
+            </h2>
+
+            <div class="space-y-3" id="options-container">
+                </div>
+        </div>
+
+        <div id="screen-wheel" class="hidden space-y-6 flex flex-col items-center">
+            <h2 class="text-2xl font-extrabold text-purple-600">¡Felicidades! Desbloqueaste la Ruleta</h2>
+            <p class="text-gray-500 text-sm">Lo que toque, se come. Sin quejas. 🤐</p>
+            
+            <div class="relative w-[300px] h-[300px] my-4">
+                <div class="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-2 w-0 h-0 border-l-[15px] border-l-transparent border-r-[15px] border-r-transparent border-t-[25px] border-t-red-600 z-10 drop-shadow-md"></div>
+                <canvas id="wheelCanvas" width="300" height="300" class="rounded-full shadow-inner"></canvas>
+            </div>
+
+            <button id="spin-btn" onclick="spinWheel()" class="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-4 px-6 rounded-2xl shadow-lg transition-all transform hover:scale-105 active:scale-95 text-lg cursor-pointer">
+                ¡GIRAR RULETA! 🎡
+            </button>
+        </div>
+
+        <div id="screen-result" class="hidden space-y-6">
+            <h2 class="text-sm uppercase tracking-widest text-emerald-600 font-bold">¡Tenemos un ganador!</h2>
+            <div class="text-4xl font-black text-gray-800 bg-emerald-50 py-6 rounded-2xl border-2 border-emerald-200 shadow-sm" id="result-text">
+                🍔 Hamburguesa
+            </div>
+            <p class="text-gray-600">Sacá captura y mandámelo para hacer el pedido. ¡Buen provecho! ❤️</p>
+        </div>
+
+    </div>
+
+    <script>
+        // CONFIGURACIONES
+        const meals = [
+            { text: 'Hamburguesa 🍔', color: '#FF6B6B' },
+            { text: 'Pizza 🍕', color: '#4DABF7' },
+            { text: 'Panchito 🌭', color: '#FFD43B' },
+            { text: 'Tacos 🌮', color: '#66D9E8' },
+            { text: 'Helado 🍦', color: '#B197FC' }
+        ];
+
+        const questionsPool = [
+            { q: "¿Quién tiene siempre la razón en esta relación?", a: ["Vos", "Tu novio", "El perro", "Depende el hambre"] },
+            { q: "Si ganaras un millón de dólares, ¿qué comprarías primero?", a: ["Comida", "Pasajes", "Ropa", "Invertir en Cedears"] },
+            { q: "¿Qué nivel de hambre manejamos ahora mismo?", a: ["Tranqui", "Ya me ruge la panza", "Me comería un dinosaurio", "Peligro de muerte"] },
+            { q: "¿Quién se duerme primero mirando una peli?", a: ["Vos claramente", "Yo sin dudas", "Empate técnico", "Ninguno, alta peli"] },
+            { q: "Si fueses un condimento, ¿cuál serías?", a: ["Ketchup dulce", "Mayonesa con ajo", "Ají bien picante", "Mostaza cheta"] }
+        ];
+
+        let selectedQuestions = [];
+        let currentQuestionIdx = 0;
+        let timerInterval;
+        let timeLeft = 10;
+
+        // Variables de la Ruleta (Canvas)
+        const canvas = document.getElementById('wheelCanvas');
+        const ctx = canvas.getContext('2d');
+        const numSegments = meals.length;
+        const segmentAngle = (2 * Math.PI) / numSegments;
+        let currentAngle = 0;
+        let isSpinning = false;
+
+        // Inicializar el Canvas dibujando la ruleta estática al cargar
+        drawWheel(0);
+
+        // --- FLUJO DEL QUIZ ---
+        function startQuiz() {
+            // Mezclar y elegir 3 preguntas random
+            selectedQuestions = [...questionsPool].sort(() => 0.5 - Math.random()).slice(0, 3);
+            currentQuestionIdx = 0;
+            
+            document.getElementById('screen-start').classList.add('hidden');
+            document.getElementById('screen-quiz').classList.remove('hidden');
+            
+            showQuestion();
+        }
+
+        function showQuestion() {
+            if (currentQuestionIdx >= selectedQuestions.length) {
+                clearInterval(timerInterval);
+                goToWheel();
+                return;
+            }
+
+            document.getElementById('question-counter').innerText = `Pregunta ${currentQuestionIdx + 1} de ${selectedQuestions.length}`;
+            const currentQ = selectedQuestions[currentQuestionIdx];
+            document.getElementById('question-text').innerText = currentQ.q;
+
+            const container = document.getElementById('options-container');
+            container.innerHTML = '';
+
+            // Renderizar opciones mezcladas
+            const options = [...currentQ.a].sort(() => 0.5 - Math.random());
+            options.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = "w-full text-left bg-gray-50 hover:bg-purple-50 text-gray-700 font-medium py-3 px-4 rounded-xl border border-gray-200 hover:border-purple-300 transition-all active:scale-[0.98] cursor-pointer";
+                btn.innerText = opt;
+                btn.onclick = () => nextQuestion();
+                container.appendChild(btn);
+            });
+
+            // Reset y arranque de Timer por pregunta
+            timeLeft = 10;
+            document.getElementById('timer').innerText = `⏱️ ${timeLeft}s`;
+            clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                document.getElementById('timer').innerText = `⏱️ ${timeLeft}s`;
+                if (timeLeft <= 0) {
+                    clearInterval(timerInterval);
+                    nextQuestion(); // Pasa de pregunta si se acaba el tiempo
+                }
+            }, 1000);
+        }
+
+        function nextQuestion() {
+            currentQuestionIdx++;
+            showQuestion();
+        }
+
+        function goToWheel() {
+            document.getElementById('screen-quiz').classList.add('hidden');
+            document.getElementById('screen-wheel').classList.remove('hidden');
+        }
+
+        // --- LÓGICA DE CANVAS (RULETA) ---
+        function drawWheel(angleOffset) {
+            const radius = canvas.width / 2;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            for (let i = 0; i < numSegments; i++) {
+                const startAng = i * segmentAngle + angleOffset;
+                const endAng = startAng + segmentAngle;
+
+                // Dibujar Rebanada
+                ctx.beginPath();
+                ctx.moveTo(radius, radius);
+                ctx.arc(radius, radius, radius - 5, startAng, endAng);
+                ctx.closePath();
+                ctx.fillStyle = meals[i].color;
+                ctx.fill();
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+
+                // Dibujar Texto centrado e inclinado en la rebanada
+                ctx.save();
+                ctx.translate(radius, radius);
+                ctx.rotate(startAng + segmentAngle / 2);
+                ctx.textAlign = "right";
+                ctx.fillStyle = "#ffffff";
+                ctx.font = "bold 16px sans-serif";
+                ctx.shadowColor = "rgba(0, 0, 0, 0.4)";
+                ctx.shadowBlur = 4;
+                ctx.fillText(meals[i].text, radius - 25, 6);
+                ctx.restore();
+            }
+
+            // Círculo central estético
+            ctx.beginPath();
+            ctx.arc(radius, radius, 20, 0, 2 * Math.PI);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+            ctx.shadowColor = "rgba(0,0,0,0.2)";
+            ctx.shadowBlur = 5;
+            ctx.stroke();
+        }
+
+        function spinWheel() {
+            if (isSpinning) return;
+            isSpinning = true;
+            document.getElementById('spin-btn').disabled = true;
+
+            let spinAngleStart = Math.random() * 10 + 10; // Velocidad inicial random
+            let spinTimeTotal = Math.random() * 3000 + 4000; // Duración total del giro (4-7s)
+            let spinTimeStart = 0;
+
+            function animateSpin() {
+                spinTimeStart += 20;
+                if (spinTimeStart >= spinTimeTotal) {
+                    stopRotate();
+                    return;
+                }
+                
+                // Función de desaceleración (Easing Out)
+                const progress = spinTimeStart / spinTimeTotal;
+                const easeOutType = 1 - Math.pow(1 - progress, 3); // Cubic ease out
+                
+                const currentRotation = (spinAngleStart * (1 - easeOutType));
+                currentAngle += (currentRotation * Math.PI / 180);
+                
+                drawWheel(currentAngle);
+                requestAnimationFrame(animateSpin);
+            }
+
+            animateSpin();
+        }
+
+        function stopRotate() {
+            isSpinning = false;
+            
+            // Calcular qué segmento quedó apuntando arriba (Flecha en -90 grados o 1.5 * Math.PI)
+            const radius = canvas.width / 2;
+            
+            // Normalizar el ángulo actual entre 0 y 2PI
+            let degrees = (currentAngle * 180 / Math.PI) % 360;
+            if (degrees < 0) degrees += 360;
+            
+            // La flecha está arriba (270° del eje canvas standard). 
+            // El cálculo mapea la rotación inversa del lienzo con respecto al índice del array
+            let index = Math.floor((360 - degrees + 270) % 360 / (360 / numSegments));
+            
+            const winner = meals[index].text;
+
+            setTimeout(() => {
+                document.getElementById('screen-wheel').classList.add('hidden');
+                document.getElementById('screen-result').classList.remove('hidden');
+                document.getElementById('result-text').innerText = winner;
+            }, 500);
+        }
+    </script>
+</body>
+</html>
